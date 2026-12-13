@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import '../components/Css/MyAccount.css';
+import { apiRequest } from '../api';
 
 const MyAccount = ({ bookings, voyages, users, currentUser, loginUser, addUser }) => {
   const [activeTab, setActiveTab] = useState('bookings');
@@ -12,7 +13,7 @@ const MyAccount = ({ bookings, voyages, users, currentUser, loginUser, addUser }
     ? bookings.filter(b => b.userId === currentUser.id)
     : [];
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     
     if (!loginForm.email || !loginForm.password) {
@@ -20,24 +21,19 @@ const MyAccount = ({ bookings, voyages, users, currentUser, loginUser, addUser }
       return;
     }
 
-    const existingUser = users.find(user => user.email === loginForm.email);
-
-    const user = existingUser || {
-      id: Date.now(),
-      name: 'Guest User',
-      email: loginForm.email,
-      role: 'user'
-    };
-
-    if (!existingUser) {
-      addUser(user);
+    try {
+      const data = await apiRequest('/users/login', {
+        method: 'POST',
+        body: JSON.stringify(loginForm),
+      });
+      loginUser(data.user);
+      setLoginForm({ email: '', password: '' });
+    } catch (error) {
+      alert(error.message);
     }
-
-    loginUser(user);
-    setLoginForm({ email: '', password: '' });
   };
 
-  const handleRegister = (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
     
     if (!registerForm.name || !registerForm.email || !registerForm.password) {
@@ -50,18 +46,22 @@ const MyAccount = ({ bookings, voyages, users, currentUser, loginUser, addUser }
       return;
     }
 
-    const newUser = {
-      id: Date.now(),
-      name: registerForm.name,
-      email: registerForm.email,
-      password: registerForm.password,
-      role: 'user'
-    };
-
-    addUser(newUser);
-    loginUser(newUser);
-    setRegisterForm({ name: '', email: '', password: '' });
-    setShowRegister(false);
+    try {
+      const data = await apiRequest('/users/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: registerForm.name,
+          email: registerForm.email,
+          password: registerForm.password,
+        }),
+      });
+      addUser(data.user);
+      loginUser(data.user);
+      setRegisterForm({ name: '', email: '', password: '' });
+      setShowRegister(false);
+    } catch (error) {
+      alert(error.message);
+    }
   };
 
   if (!currentUser) {

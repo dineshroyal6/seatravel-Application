@@ -9,6 +9,7 @@ import Booking from './pages/Booking';
 import MyAccount from './pages/MyAccount';
 import Admin from './pages/Admin';
 import { initialVoyages, initialBookings, initialUsers } from './voyages';
+import { apiRequest } from './api';
 
 function App() {
   const [voyages, setVoyages] = useState([]);
@@ -27,6 +28,53 @@ function App() {
     setBookings(storedBookings ? JSON.parse(storedBookings) : initialBookings);
     setUsers(storedUsers ? JSON.parse(storedUsers) : initialUsers);
     setCurrentUser(storedCurrentUser ? JSON.parse(storedCurrentUser) : null);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadVoyages = async () => {
+      try {
+        const apiVoyages = await apiRequest('/voyages');
+        if (cancelled) return;
+
+        const voyagesWithCabins = await Promise.all(
+          apiVoyages.map(async (voyage) => {
+            let cabins = [];
+            try {
+              cabins = await apiRequest(`/voyages/${voyage.id}/cabins`);
+            } catch (error) {
+              console.warn(`Could not load cabins for voyage ${voyage.id}`, error);
+            }
+
+            const fallback = initialVoyages.find((item) => item.id === voyage.id);
+            return {
+              ...fallback,
+              ...voyage,
+              id: voyage.id,
+              price: Number(voyage.baseprice ?? voyage.price ?? fallback?.price ?? 0),
+              ports: Array.isArray(voyage.ports) ? voyage.ports : [],
+              cabins: cabins.length > 0 ? cabins.map((cabin) => ({
+                ...cabin,
+                price: Number(cabin.price),
+                available: Number(cabin.available),
+                maxOccupancy: Number(cabin.maxoccupancy),
+              })) : fallback?.cabins || [],
+              image: fallback?.image || voyage.image,
+            };
+          })
+        );
+
+        setVoyages(voyagesWithCabins);
+      } catch (error) {
+        console.warn('Backend unavailable; using local voyage data', error);
+      }
+    };
+
+    loadVoyages();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Persist data to localStorage whenever it changes
