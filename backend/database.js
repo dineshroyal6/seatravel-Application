@@ -5,8 +5,11 @@ const createPool = () => {
     // If a connection string is provided (e.g., Heroku), use it.
     return new Pool({
       connectionString: process.env.DATABASE_URL,
-      // If your PG provider requires SSL, enable the following (uncomment):
-      // ssl: { rejectUnauthorized: false },
+      ssl: process.env.DB_SSL === "false"
+        ? false
+        : process.env.DB_SSL
+          ? { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== "false" }
+          : { rejectUnauthorized: false },
     });
   }
 

@@ -6,8 +6,63 @@ require("dotenv").config();
 const app = express();
 const db = require("./database");
 
-app.use(cors());
+const allowedOrigins = (process.env.CORS_ORIGINS || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: allowedOrigins.length > 0
+      ? (origin, callback) => {
+          if (!origin || allowedOrigins.includes(origin)) {
+            return callback(null, true);
+          }
+          return callback(new Error("Origin not allowed by CORS"));
+        }
+      : true,
+  })
+);
 app.use(express.json());
+
+async function ensureTables() {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS voyages (
+      id SERIAL PRIMARY KEY,
+      title TEXT NOT NULL,
+      description TEXT,
+      departure TEXT,
+      duration TEXT,
+      ports TEXT,
+      baseprice NUMERIC,
+      image TEXT
+    );
+  `);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS cabins (
+      id SERIAL PRIMARY KEY,
+      voyageid INTEGER REFERENCES voyages(id) ON DELETE CASCADE,
+      type TEXT NOT NULL,
+      price NUMERIC,
+      available INTEGER,
+      maxoccupancy INTEGER
+    );
+  `);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS bookings (
+      id SERIAL PRIMARY KEY,
+      userid INTEGER REFERENCES users(id),
+      voyageid INTEGER REFERENCES voyages(id),
+      cabinid INTEGER REFERENCES cabins(id),
+      cabintype TEXT,
+      passengercount INTEGER,
+      totalprice NUMERIC,
+      paymentmethod TEXT,
+      status TEXT DEFAULT 'Confirmed',
+      createdat TIMESTAMP DEFAULT NOW()
+    );
+  `);
+}
 
 async function ensureUserTable() {
   await db.query(`
@@ -21,6 +76,16 @@ async function ensureUserTable() {
     );
   `);
 }
+
+// ---------------- HEALTH ROUTE ----------------
+app.get("/api/health", async (req, res) => {
+  try {
+    await db.query("SELECT 1");
+    res.json({ status: "ok", database: "connected" });
+  } catch (err) {
+    res.status(503).json({ status: "error", database: "unavailable", error: err.message });
+  }
+});
 
 // ---------------- TEST ROUTE ----------------
 app.get("/test-db", async (req, res) => {
@@ -201,6 +266,7 @@ if (typeof db.testConnection === "function") {
   db
     .testConnection()
     .then(() => ensureUserTable())
+    .then(() => ensureTables())
     .then(() => {
       app.listen(PORT, () => {
         console.log(`✅ Server running on http://localhost:${PORT}`);
@@ -214,6 +280,7 @@ if (typeof db.testConnection === "function") {
 } else {
   // Fallback: create user table and start server immediately if testConnection isn't available
   ensureUserTable()
+    .then(() => ensureTables())
     .then(() => {
       app.listen(PORT, () => {
         console.log(`✅ Server running on http://localhost:${PORT}`);
