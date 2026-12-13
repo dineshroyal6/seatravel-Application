@@ -65,7 +65,9 @@ jobs:
       # Build Image
       - name: Build Docker Image
         run: |
-          docker build -t webtravel-frontend ./frontend
+          docker build \
+            --build-arg REACT_APP_API_URL="${{ vars.REACT_APP_API_URL }}" \
+            -t webtravel-frontend ./frontend
 
       # Tag Image
       - name: Tag Image
